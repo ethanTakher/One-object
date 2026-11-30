@@ -14,13 +14,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 300);
-camera.position.set(-1, 4.5, 15);
-camera.lookAt(0, 1.8, 0);
+camera.position.set(-1, 6.5, 14);
+camera.lookAt(0, 1.2, 0);
 
 /* Light: in front of the object, behind the camera, a bit to the left */
 const sun = new THREE.DirectionalLight(0xffffff, 3.6);
 sun.position.set(-9, 8, 16);
-sun.target.position.set(0, 1.5, 0);
+sun.target.position.set(0, 1.2, 0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 const sc = sun.shadow.camera;
@@ -39,7 +39,8 @@ function radius(theta, phi) {
   return Math.pow(r4, 0.25);
 }
 
-let geo = new THREE.SphereGeometry(1, 320, 200);
+/* Lower half only: theta from PI/2 (equator) to PI (bottom pole) */
+let geo = new THREE.SphereGeometry(1, 320, 100, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
 geo.deleteAttribute('normal');
 geo.deleteAttribute('uv');
 const pos = geo.attributes.position;
@@ -54,19 +55,38 @@ for (let i = 0; i < pos.count; i++) {
 geo = mergeVertices(geo, 1e-5);
 geo.computeVertexNormals();
 
+/* Flat cap closing the cut at the equator */
+const SEG = 320;
+const capPos = [0, 0, 0];
+const capNrm = [0, 1, 0];
+for (let i = 0; i <= SEG; i++) {
+  const phi = (i / SEG) * Math.PI * 2;
+  const r = radius(Math.PI / 2, phi);
+  capPos.push(r * Math.cos(phi), 0, r * Math.sin(phi));
+  capNrm.push(0, 1, 0);
+}
+const capIdx = [];
+for (let i = 1; i <= SEG; i++) capIdx.push(0, i + 1, i);
+const capGeo = new THREE.BufferGeometry();
+capGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
+capGeo.setAttribute('normal', new THREE.Float32BufferAttribute(capNrm, 3));
+capGeo.setIndex(capIdx);
+
 const material = new THREE.MeshPhysicalMaterial({
   color: 0xdedede,
   roughness: 0.32,
   metalness: 0.25,
   clearcoat: 0.6,
-  clearcoatRoughness: 0.25
+  clearcoatRoughness: 0.25,
+  side: THREE.DoubleSide
 });
 
-const gomboc = new THREE.Mesh(geo, material);
+const gomboc = new THREE.Group();
+const body = new THREE.Mesh(geo, material);
+const cap = new THREE.Mesh(capGeo, material);
+[body, cap].forEach(m => { m.castShadow = true; m.receiveShadow = true; gomboc.add(m); });
 gomboc.scale.setScalar(2.4);
-gomboc.rotation.set(0.35, 0.5, 0.2);
-gomboc.castShadow = true;
-gomboc.receiveShadow = true;
+gomboc.rotation.y = 0.5;
 scene.add(gomboc);
 
 gomboc.updateMatrixWorld(true);
